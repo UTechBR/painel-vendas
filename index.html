@@ -680,7 +680,7 @@ window.HORAS_VALIDADE = 24;
   </main>
 
   <footer class="rodape">
-    Sistema desenvolvido por <b>Alberson Junior</b> · versão 05/11 17h10
+    Sistema desenvolvido por <b>Alberson Junior</b> · versão 05/11 17h25
   </footer>
 </div>
 
@@ -1101,8 +1101,8 @@ function recarregaLeads(){
   S.unsubLeads=()=>subs.forEach(f=>f());
 }
 
-/* ===== expiração: lead sem fechar (novo ou 1º contato) há mais de 2 dias da importação vira Reprovado ===== */
-const DIAS_EXPIRA=2, STATUS_EXPIRAM=["NOVO","CONTATO"];
+/* ===== expiração: lead novo / sem contato há mais de 2 dias da importação vira Reprovado ===== */
+const DIAS_EXPIRA=2, STATUS_EXPIRAM=["NOVO"];
 async function expirarVencidos(){
   if(S.expirando||!(S.pode.altera||S.pode.importa)) return;
   S.expiraFeitos=S.expiraFeitos||new Set();
@@ -1119,7 +1119,7 @@ async function expirarVencidos(){
       const lote=writeBatch(db), parte=lista.slice(i,i+400);
       parte.forEach(l=>{
         const b=l.criadoEm, t=b.toDate?b.toDate().getTime():new Date(b).getTime();
-        const motivo="Expirado: mais de "+DIAS_EXPIRA+" dias sem fechar (reprovado automaticamente)";
+        const motivo="Expirado: mais de "+DIAS_EXPIRA+" dias sem contato (reprovado automaticamente)";
         lote.update(doc(db,"lotes",l._lote,"leads",l._cpf),{
           status:"REPROVADO", obs:l.obs?l.obs+" · "+motivo:motivo, atualizadoEm:serverTimestamp(),
           historico:arrayUnion({quando:new Date(t+DIAS_EXPIRA*86400000).toISOString(),de:l.status||"NOVO",para:"REPROVADO",quem:"Sistema (expirado)",uid:"sistema",automatico:true})

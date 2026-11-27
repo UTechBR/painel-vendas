@@ -681,7 +681,7 @@ window.HORAS_VALIDADE = 24;
   </main>
 
   <footer class="rodape">
-    Sistema desenvolvido por <b>Alberson Junior</b> · versão 11/11 14h50
+    Sistema desenvolvido por <b>Alberson Junior</b> · versão 27/11 18h50
   </footer>
 </div>
 
@@ -1124,6 +1124,7 @@ function recarregaLeads(){
       S.leads=[].concat(...S.leadsPorLote.values());
       if(pend.size===0) avisoSimulacoes();
       if(pend.size===0) expirarVencidos();
+      if(pend.size===0) excluirAntigos();
       if(pend.size===0||S.leads.length) pintar();
       if(el("pResumo").classList.contains("on")) pintarResumo();
     },err=>toast("Erro ao carregar leads: "+msgErro(err))));
@@ -1160,6 +1161,42 @@ async function expirarVencidos(){
     toast(lista.length+" lead(s) reprovado(s) por expirar (mais de "+DIAS_EXPIRA+" dias).");
   }catch(err){ lista.forEach(l=>S.expiraFeitos.add(l.id)); toast("Não consegui reprovar os expirados: "+msgErro(err)); }
   S.expirando=false;
+}
+
+/* ===== limpeza da base: apaga leads parados há tempo demais (economiza leituras do Firebase) =====
+   reprovado: 24 h · 1º contato realizado: 72 h · simulação enviada: 5 dias · contado da última mudança de situação.
+   Novo / sem contato e Venda finalizada nunca são apagados aqui. Só admin e importador apagam (regra do Firestore). */
+const HORAS_APAGAR={REPROVADO:24,CONTATO:72,SIMULACAO:120};
+function desdeSituacao(l){
+  const st=l.status||"NOVO", h=Array.isArray(l.historico)?l.historico:[];
+  for(let i=h.length-1;i>=0;i--){ if(h[i]&&h[i].para===st&&h[i].quando&&!h[i].edicao&&!h[i].transf){ const t=new Date(h[i].quando).getTime(); if(!isNaN(t)) return t; } }
+  const b=l.atualizadoEm||l.criadoEm; if(!b) return NaN;
+  return (b.toDate?b.toDate():new Date(b)).getTime();
+}
+async function excluirAntigos(){
+  if(S.apagando||!S.pode.importa) return;
+  S.apagouFeitos=S.apagouFeitos||new Set();
+  const agora=Date.now();
+  const lista=S.leads.filter(l=>{
+    const h=HORAS_APAGAR[l.status||"NOVO"]; if(!h||S.apagouFeitos.has(l.id)) return false;
+    const t=desdeSituacao(l); return !isNaN(t)&&agora-t>h*3600000;
+  });
+  if(!lista.length) return;
+  S.apagando=true;
+  try{
+    const porLote=new Map();
+    for(let i=0;i<lista.length;i+=400){
+      const b=writeBatch(db), parte=lista.slice(i,i+400);
+      parte.forEach(l=>{ b.delete(doc(db,"lotes",l._lote,"leads",l._cpf)); porLote.set(l._lote,(porLote.get(l._lote)||0)+1); });
+      await b.commit(); parte.forEach(l=>S.apagouFeitos.add(l.id));
+    }
+    for(const [lt,n] of porLote){
+      const info=S.lotes.find(x=>x.id===lt);
+      await setDoc(doc(db,"lotes",lt),{total:Math.max(0,(info&&info.total||0)-n)},{merge:true});
+    }
+    toast(fmtNum(lista.length)+" lead(s) antigo(s) removido(s) da base.");
+  }catch(err){ lista.forEach(l=>S.apagouFeitos.add(l.id)); toast("Não consegui limpar a base: "+msgErro(err)); }
+  S.apagando=false;
 }
 
 /* ===================== FILTROS ===================== */

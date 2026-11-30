@@ -255,6 +255,41 @@
   .modal-corpo{padding:18px}
   .modal-pe{padding:14px 18px;border-top:1px solid var(--border);display:flex;gap:9px;justify-content:flex-end;
     flex-wrap:wrap;position:sticky;bottom:0;background:var(--surface)}
+  /* ficha do cliente (duas colunas, no estilo da Rede Confia) */
+  .fx-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+  .fx-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .fx-dir{position:sticky;top:0}
+  .fx-cab{display:flex;gap:14px;align-items:center;padding:16px;border-radius:12px;color:#fff;background:linear-gradient(135deg,#b45309,var(--mdv-1) 60%,var(--mdv-2))}
+  .fx-av{flex:none;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:19px;background:#1b2430;color:#fff}
+  .fx-nome{font-size:18px;font-weight:800;line-height:1.2}
+  .fx-sub{font-size:12.5px;opacity:.95;margin-top:2px}
+  .fx-copia{background:none;border:none;padding:0;font:inherit;color:#fff;text-decoration:underline;cursor:pointer;margin-left:4px}
+  .fx-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+  .fx-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+  .fx-card h5,.fx-tit{margin:0 0 8px;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px;color:#9a4a06}
+  .fx-tit{font-size:12px;margin-bottom:0}
+  .fx-fone{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  .fx-mini{font-size:11.5px;color:var(--text-3)}
+  .fx-tel{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}
+  .fx-zap{display:inline-block;margin-top:4px;padding:2px 9px;border-radius:999px;background:#dcfce7;color:#166534;font-size:11.5px;font-weight:700}
+  .fx-bt{display:flex;gap:6px;flex-wrap:wrap}
+  .fx-bt .btn{text-decoration:none;color:var(--text)}
+  .fx-card .dica{font-size:11.5px;color:var(--text-3);margin-top:5px}
+  .fx-bt .fx-verde{color:#fff}
+  .fx-verde{background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700}
+  .fx-valor{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-radius:12px;background:#e8f7ee;border:1px solid #b7e4c7;color:#14532d}
+  .fx-valor span{font-size:12px;font-weight:600;letter-spacing:.3px}
+  .fx-valor b{font-size:24px;font-weight:800;white-space:nowrap}
+  @media (max-width:760px){ .fx-valor b{font-size:20px} }
+  .fx-meta{font-size:12.5px;color:var(--text-2)}
+  .fx-l{display:grid;grid-template-columns:140px 1fr;gap:8px;padding:5px 0;font-size:13px;align-items:center}
+  .fx-l span{color:var(--text-3)}
+  .fx-l b{font-weight:600}
+  .fx-chips{display:flex;gap:8px;flex-wrap:wrap}
+  .fx-chip{padding:8px 13px;border-radius:9px;border:1.5px solid var(--border);background:var(--surface);font-size:13px;font-weight:600;cursor:pointer}
+  .fx-chip:hover{border-color:var(--mdv-1)}
+  .fx-chip.on{border-color:var(--mdv-1);background:var(--brand-soft);color:#9a4a06;box-shadow:0 0 0 2px rgba(242,130,29,.18)}
+  @media (max-width:760px){ .fx-grid{grid-template-columns:1fr} .fx-dir{position:static} .fx-l{grid-template-columns:110px 1fr} }
   .dl{display:grid;grid-template-columns:130px 1fr;gap:8px 14px;font-size:13px;margin-bottom:16px}
   .dl dt{color:var(--text-3);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.3px}
   .dl dd{margin:0;font-weight:500}
@@ -681,7 +716,7 @@ window.HORAS_VALIDADE = 24;
   </main>
 
   <footer class="rodape">
-    Sistema desenvolvido por <b>Alberson Junior</b> · versão 30/11 10h20
+    Sistema desenvolvido por <b>Alberson Junior</b> · versão 30/11 17h00
   </footer>
 </div>
 
@@ -1531,76 +1566,97 @@ function abrirFicha(id){
   const l=S.leads.find(x=>x.id===id); if(!l) return;
   const st=l.status||"NOVO", z=zapLink(l.telefone), a=autorizadoEm(l), ida=idade(l.nascimento);
   const hist=(l.historico||[]).slice().sort((x,y)=>(y.quando||"").localeCompare(x.quando||""));
+  const iniciais=(l.nome||"?").trim().split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join("").toUpperCase();
+  const DICA_ST={NOVO:"Lead novo: ninguém tentou falar com o cliente ainda.",CONTATO:"Você já falou com o cliente e aguarda resposta.",
+    SIMULACAO:"Simulação enviada: acompanhe o retorno. Pede o banco.",REPROVADO:"O cliente não segue. Escreva o motivo na observação.",
+    VENDA:"Venda fechada. Pede o banco e a data da venda."};
+  const prov=provOrd(l);
+  const linha=(k,v)=>`<div class="fx-l"><span>${k}</span><b>${v}</b></div>`;
   const fechar=modal({
-    titulo:esc(l.nome), largura:"620px",
-    corpo:`
-      <div style="margin-bottom:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <span class="tag t-${st}">${STATUS[st].rot}</span>${selos(l)}
+    titulo:"Ficha do cliente", largura:"980px",
+    corpo:`<div class="fx-grid">
+      <div class="fx-col">
+        <div class="fx-cab"><div class="fx-av">${esc(iniciais)}</div>
+          <div class="fx-id"><div class="fx-nome">${esc(l.nome||"")}</div>
+            <div class="fx-sub">CPF ${fmtCPF(l.cpf)}${ida!==null?` · ${ida} anos`:""} <button type="button" data-copiatel="${soDig(l.cpf)}" class="fx-copia">copiar CPF</button></div>
+            <div class="fx-tags"><span class="tag t-${st}">${STATUS[st].rot}</span>${selos(l)}</div></div></div>
+        <div class="fx-card"><div class="fx-fone">
+            <div><div class="fx-mini">Telefone</div><div class="fx-tel">${fmtTel(l.telefone)}</div>${l.whatsapp?'<span class="fx-zap">Tem WhatsApp</span>':""}</div>
+            <div class="fx-bt">${z?`<a class="btn fx-verde" href="${z}" target="_blank" rel="noopener">WhatsApp</a>`:""}
+              <a class="btn" href="tel:+55${soDig(l.telefone)}">Ligar</a>
+              <button class="btn" data-copiatel="${soDig(l.telefone)}">Copiar</button></div></div></div>
+        <div class="fx-valor"><span>VALOR LIBERADO${l.prazo?" · "+l.prazo+" PARCELAS":""}</span><b>${l.valorLiberado?fmtMoeda(l.valorLiberado):"—"}</b></div>
+        <div class="fx-meta"><b>Origem:</b> ${esc(l.origem?String(l.origem).toLowerCase():"—")} · <b>Responsável:</b> ${esc(l.respNome||"ninguém ainda")}</div>
+        <div class="fx-card"><h5>Oferta</h5>
+          ${linha("Data e hora da oferta",a?soHora(a):"—")}
+          ${linha("Matrícula",esc(l.matricula||"—"))}
+          ${S.pode.altera?`
+          <div class="fx-l"><span>Prazo (meses)</span><input id="fiPrazo" type="text" inputmode="numeric" value="${l.prazo||""}" style="max-width:110px" placeholder="ex: 48"></div>
+          <div class="fx-l"><span>Parcela</span><input id="fiParcela" type="text" inputmode="decimal" value="${l.parcela?Number(l.parcela).toFixed(2).replace(".",","):""}" style="max-width:150px" placeholder="0,00"></div>
+          <div class="fx-l"><span>Valor liberado</span><input id="fiLiberado" type="text" inputmode="decimal" value="${l.valorLiberado?Number(l.valorLiberado).toFixed(2).replace(".",","):""}" style="max-width:150px" placeholder="0,00"></div>
+          <div class="dica">Pode ajustar conforme a simulação. As alterações ficam no histórico.</div>`
+          :`${linha("Prazo",l.prazo?l.prazo+"x":"—")}${linha("Parcela",l.parcela?fmtMoeda(l.parcela):"—")}${linha("Valor liberado",l.valorLiberado?fmtMoeda(l.valorLiberado):"—")}`}</div>
+        <div class="fx-card"><h5>Perfil</h5>
+          ${linha("Nascimento",soData(l.nascimento)||"—")}${ida!==null?linha("Idade",ida+" anos"):""}</div>
+        <div class="fx-card"><h5>Bancos</h5>
+          <div class="fx-l"><span>Prováveis</span><div>${Array.isArray(prov)?(prov.length?chipsBancos(l,0).replace('margin-top:5px',''):'<span style="color:var(--text-3)">nenhum banco compatível na planilha</span>'):'<span style="color:var(--text-3)">não informado na planilha</span>'}</div></div>
+          ${linha("Banco fechado",esc(l.banco||"—"))}</div>
+        ${S.pode.importa?`<div class="fx-card"><h5>Origem do lead</h5>
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><input id="fiOrigem" type="text" list="listaOrigens2" value="${esc(l.origem||"")}" placeholder="de onde veio o lead" style="flex:1;min-width:180px">
+            <datalist id="listaOrigens2"><option value="Carrinho Abandonado Vende Aí"><option value="Coleta"><option value="Lista diária"><option value="Indicação"><option value="Site"></datalist>
+            <button class="btn btn-sm" id="fiOrigemBtn">Salvar origem</button></div></div>`:""}
       </div>
-      <dl class="dl">
-        <dt>CPF</dt><dd class="mono">${fmtCPF(l.cpf)} <button class="btn btn-sm" data-copiatel="${soDig(l.cpf)}" style="margin-left:6px">copiar</button></dd>
-        <dt>Nascimento</dt><dd class="mono">${soData(l.nascimento)}${ida!==null?` · ${ida} anos`:""}</dd>
-        <dt>Telefone</dt><dd class="mono">${fmtTel(l.telefone)} <button class="btn btn-sm" data-copiatel="${soDig(l.telefone)}" style="margin-left:6px">copiar</button>${l.whatsapp?" · tem WhatsApp":""}</dd>
-        <dt>Matrícula</dt><dd class="mono">${esc(l.matricula||"—")}</dd>
-        <dt>Data e hora da oferta</dt><dd class="mono">${a?soHora(a):"—"}</dd>
+      <div class="fx-col fx-dir">
+        <h5 class="fx-tit">Atendimento</h5>
         ${S.pode.altera?`
-        <dt>Prazo (meses)</dt><dd><input id="fiPrazo" type="text" inputmode="numeric" value="${l.prazo||""}" style="max-width:110px" placeholder="ex: 48"></dd>
-        <dt>Parcela</dt><dd><input id="fiParcela" type="text" inputmode="decimal" value="${l.parcela?Number(l.parcela).toFixed(2).replace(".",","):""}" style="max-width:150px" placeholder="0,00"></dd>
-        <dt>Valor liberado</dt><dd><input id="fiLiberado" type="text" inputmode="decimal" value="${l.valorLiberado?Number(l.valorLiberado).toFixed(2).replace(".",","):""}" style="max-width:150px" placeholder="0,00">
-          <div class="dica" style="margin-top:4px">Pode ajustar conforme a simulação. As alterações ficam no histórico.</div></dd>`
-        :`<dt>Prazo</dt><dd class="mono">${l.prazo?l.prazo+"x":"—"}</dd>
-        <dt>Parcela</dt><dd class="mono">${l.parcela?fmtMoeda(l.parcela):"—"}</dd>
-        <dt>Valor liberado</dt><dd class="mono dinheiro">${l.valorLiberado?fmtMoeda(l.valorLiberado):"—"}</dd>`}
-        ${S.pode.importa
-          ?`<dt>Origem</dt><dd><div style="display:flex;gap:6px;flex-wrap:wrap"><input id="fiOrigem" type="text" list="listaOrigens2" value="${esc(l.origem||"")}" placeholder="de onde veio o lead" style="flex:1;min-width:180px">
-              <datalist id="listaOrigens2"><option value="Carrinho Abandonado Vende Aí"><option value="Lista diária"><option value="Indicação"><option value="Site"></datalist>
-              <button class="btn btn-sm" id="fiOrigemBtn">Salvar origem</button></div></dd>`
-          :(l.origem?`<dt>Origem</dt><dd><span class="selo-origem" style="margin-left:0">${esc(String(l.origem).toLowerCase())}</span></dd>`:"")}
-        <dt>Prováveis bancos</dt><dd>${Array.isArray(provOrd(l))?(provOrd(l).length?chipsBancos(l,0).replace('margin-top:5px',''):'<span style="color:var(--text-3)">nenhum banco compatível na planilha</span>'):'<span style="color:var(--text-3)">não informado na planilha</span>'}</dd>
-        <dt>Banco</dt><dd>${esc(l.banco||"—")}</dd>
-        ${st==="VENDA"&&l.dataVenda?`<dt>Data da venda</dt><dd class="mono">${fmtDataVenda(l)}</dd>`:""}
-        <dt>Responsável</dt><dd>${esc(l.respNome||"ninguém ainda")}</dd>
-        <dt>Atualizado</dt><dd>${dataHora(l.atualizadoEm)}</dd>
-      </dl>
-      ${S.pode.altera?`
-      <div class="campo"><label>Banco</label>
-        <input id="fiBanco" type="text" list="listaBancos2" value="${esc(l.banco||"")}">
-        <datalist id="listaBancos2">${bancosUsados(l).map(b=>`<option value="${esc(b)}">`).join("")}</datalist></div>
-      <div class="campo"><label>Observação</label>
-        <textarea id="fiObs" rows="3" placeholder="ex: pediu para ligar depois das 18h">${esc(l.obs||"")}</textarea></div>
-      <div class="campo hide" id="fiStatusBox" style="background:var(--brand-soft);border:1px solid #f8ddc2;border-radius:8px;padding:11px 12px">
-        <label style="color:#9a4a06">Você escreveu uma observação. Quer atualizar a situação do lead?</label>
-        <select id="fiStatus">${ORDEM_ST.map(s=>`<option value="${s}" ${s===st?"selected":""}>${STATUS[s].rot}</option>`).join("")}</select>
-        <div class="dica">Deixe como está para só guardar a observação. Simulação e venda pedem o banco; reprovado pede o motivo.</div></div>
-      <div class="campo ${st==="VENDA"?"":"hide"}" id="fiVendaBox"><label>Data da venda <span class="obrig">*</span></label>
-        <input id="fiDataVenda" type="date" max="${hoje()}" value="${esc(l.dataVenda||"")}" style="max-width:190px">
-        <div class="dica">O dia em que a venda foi fechada (não é a data do registro no sistema).</div></div>
-      <div id="fiErro" class="aviso aviso-erro hide"></div>`:""}
-      ${S.pode.transfere&&S.pode.altera?`
-      <div class="campo" style="border-top:1px dashed var(--border);padding-top:14px">
-        <label>Transferir este cliente para</label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <select id="fiTransf" style="flex:1;min-width:200px">
-            <option value="">Escolha o vendedor…</option>
-            ${vendedoresTransf().filter(u=>u.uid!==l.respUid).map(u=>`<option value="${u.uid}">${esc(u.nome||u.email)}${u.uid===S.user.uid?" (eu)":""}</option>`).join("")}
-          </select>
-          <button class="btn" id="fiTransfBtn">Transferir</button>
+        <div class="campo"><label>Situação</label>
+          <div class="fx-chips" id="fiChips">${ORDEM_ST.map(x=>`<button type="button" class="fx-chip ${x===st?"on":""}" data-st="${x}">${STATUS[x].rot}</button>`).join("")}</div>
+          <select id="fiStatus" style="display:none">${ORDEM_ST.map(x=>`<option value="${x}" ${x===st?"selected":""}>${STATUS[x].rot}</option>`).join("")}</select>
+          <div class="dica" id="fiDicaSt">${DICA_ST[st]}</div></div>
+        <div class="campo"><label>Banco</label>
+          <input id="fiBanco" type="text" list="listaBancos2" value="${esc(l.banco||"")}">
+          <datalist id="listaBancos2">${bancosUsados(l).map(b=>`<option value="${esc(b)}">`).join("")}</datalist></div>
+        <div class="campo"><label>Observação</label>
+          <textarea id="fiObs" rows="4" placeholder="ex: pediu para ligar depois das 18h">${esc(l.obs||"")}</textarea></div>
+        <div class="campo ${st==="VENDA"?"":"hide"}" id="fiVendaBox"><label>Data da venda <span class="obrig">*</span></label>
+          <input id="fiDataVenda" type="date" max="${hoje()}" value="${esc(l.dataVenda||"")}" style="max-width:190px">
+          <div class="dica">O dia em que a venda foi fechada (não é a data do registro no sistema).</div></div>
+        <div id="fiErro" class="aviso aviso-erro hide"></div>`
+        :`<div class="campo"><label>Situação</label><div><span class="tag t-${st}">${STATUS[st].rot}</span></div></div>
+          ${l.obs?`<div class="campo"><label>Observação</label><div style="white-space:pre-wrap;font-size:13px">${esc(l.obs)}</div></div>`:""}
+          ${st==="VENDA"&&l.dataVenda?`<div class="campo"><label>Data da venda</label><div class="mono">${fmtDataVenda(l)}</div></div>`:""}`}
+        ${S.pode.transfere&&S.pode.altera?`
+        <div class="campo" style="border-top:1px dashed var(--border);padding-top:14px">
+          <label>Responsável: ${esc(l.respNome||"ninguém ainda")}. Transferir para</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <select id="fiTransf" style="flex:1;min-width:200px">
+              <option value="">Escolha o vendedor…</option>
+              ${vendedoresTransf().filter(u=>u.uid!==l.respUid).map(u=>`<option value="${u.uid}">${esc(u.nome||u.email)}${u.uid===S.user.uid?" (eu)":""}</option>`).join("")}
+            </select>
+            <button class="btn" id="fiTransfBtn">Mover</button>
+          </div></div>`:""}
+        <div class="hist">
+          <h4>Histórico</h4>
+          ${hist.length?hist.map(h=>`<div class="hist-i">
+              <span class="q">${h.edicao
+                ?`<b>${esc(h.quem||"—")}</b> ajustou ${esc(h.resumo||"valores da simulação")}`
+                :h.transf
+                ?`<b>${esc(h.quem||"—")}</b> transferiu de <b>${esc(h.deNome||"ninguém")}</b> para <b>${esc(h.paraNome||"—")}</b>`
+                :`<b>${esc(h.quem||"—")}</b> mudou para <b>${STATUS[h.para]?STATUS[h.para].rot:esc(h.para)}</b>${h.banco?` · ${esc(h.banco)}`:""}`}</span>
+              <span class="w">${dataHora(h.quando)}</span></div>`).join("")
+            :'<div style="color:var(--text-3);font-size:12.5px">Sem movimentações ainda.</div>'}
         </div>
-        <div class="dica">O cliente passa a aparecer na fila da pessoa escolhida. Fica registrado no histórico.</div></div>`:""}
-      <div class="hist">
-        <h4>Histórico</h4>
-        ${hist.length?hist.map(h=>`<div class="hist-i">
-            <span class="q">${h.edicao
-              ?`<b>${esc(h.quem||"—")}</b> ajustou ${esc(h.resumo||"valores da simulação")}`
-              :h.transf
-              ?`<b>${esc(h.quem||"—")}</b> transferiu de <b>${esc(h.deNome||"ninguém")}</b> para <b>${esc(h.paraNome||"—")}</b>`
-              :`<b>${esc(h.quem||"—")}</b> mudou para <b>${STATUS[h.para]?STATUS[h.para].rot:esc(h.para)}</b>${h.banco?` · ${esc(h.banco)}`:""}`}</span>
-            <span class="w">${dataHora(h.quando)}</span></div>`).join("")
-          :'<div style="color:var(--text-3);font-size:12.5px">Sem movimentações ainda.</div>'}
-      </div>`,
-    pe:`${z?`<a class="btn" href="${z}" target="_blank" rel="noopener">Abrir WhatsApp</a>`:""}
+      </div></div>`,
+    pe:`<button class="btn" id="fiCancelar">${S.pode.altera?"Cancelar":"Fechar"}</button>
         ${S.pode.altera?`<button class="btn btn-primary" id="fiSalvar">Salvar</button>`:""}`
   });
+  el("fiCancelar").onclick=fechar;
+  if(S.pode.altera) el("fiChips").onclick=e=>{
+    const b=e.target.closest(".fx-chip"); if(!b) return;
+    el("fiStatus").value=b.dataset.st;
+    el("fiChips").querySelectorAll(".fx-chip").forEach(x=>x.classList.toggle("on",x===b));
+    el("fiDicaSt").textContent=DICA_ST[b.dataset.st]; show("fiVendaBox",b.dataset.st==="VENDA");
+  };
   if(S.pode.importa&&el("fiOrigemBtn")) el("fiOrigemBtn").onclick=async()=>{
     const v=el("fiOrigem").value.replace(/\s+/g," ").trim();
     el("fiOrigemBtn").disabled=true;
@@ -1622,11 +1678,6 @@ function abrirFicha(id){
     }catch(err){ toast("Não consegui transferir: "+msgErro(err)); el("fiTransfBtn").disabled=false; }
   };
   if(S.pode.altera){
-    el("fiStatus").onchange=()=>show("fiVendaBox",el("fiStatus").value==="VENDA");
-    el("fiObs").oninput=()=>{
-      const v=(el("fiObs").value||"").trim();
-      show("fiStatusBox",v!==""&&v!==(l.obs||"").trim());
-    };
     el("fiSalvar").onclick=async()=>{
       const banco=(el("fiBanco").value||"").trim(), obs=(el("fiObs").value||"").trim();
       const novo=el("fiStatus").value, alvo=novo||st;

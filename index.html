@@ -164,6 +164,23 @@
   tbody td{padding:8px 9px;border-bottom:1px solid #eef0f3;vertical-align:middle}
   tbody tr:hover{background:#fffaf5}
   tbody tr:last-child td{border-bottom:none}
+  /* lista compacta: tudo cabe sem rolar para os lados */
+  @media(min-width:861px){
+    .tbl-wrap{overflow-x:visible}
+    #tbLeads,.quadro table{table-layout:auto}
+    .quadro table{font-size:12.5px}
+    .quadro thead th{padding:8px 5px;font-size:10px;letter-spacing:.2px;white-space:normal;line-height:1.15}
+    .quadro tbody td{padding:7px 5px}
+    .quadro thead th:first-child,.quadro tbody td:first-child{min-width:0;width:19%}
+    .quadro tbody td.mono{white-space:normal}
+    .quadro td.mono.nowrap{white-space:normal}
+    .quadro .selo-carrinho,.quadro .selo-origem{white-space:normal;font-size:10px;padding:2px 7px;line-height:1.2;display:inline-block;max-width:120px;text-align:center}
+    .quadro .obs-prev{max-width:110px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+    .quadro select.st{max-width:128px;padding:5px 20px 5px 7px;font-size:12px}
+    .quadro .acoes{flex-wrap:wrap;gap:3px;max-width:76px}
+    .quadro .bchips{max-width:none}
+  }
+  tr[data-ver-row],.card[data-ver-row]{cursor:pointer}
   tr.quente{background:linear-gradient(90deg,rgba(240,124,31,.09),transparent 45%)}
   tr.quente:hover{background:linear-gradient(90deg,rgba(240,124,31,.14),transparent 45%)}
   .nome-cel{font-weight:600;letter-spacing:-.1px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
@@ -716,7 +733,7 @@ window.HORAS_VALIDADE = 24;
   </main>
 
   <footer class="rodape">
-    Sistema desenvolvido por <b>Alberson Junior</b> · versão 30/11 17h00
+    Sistema desenvolvido por <b>Alberson Junior</b> · versão 30/11 17h30
   </footer>
 </div>
 
@@ -1367,7 +1384,7 @@ function selos(l,semOrigem){
 }
 function linha(l){
   const st=l.status||"NOVO", a=autorizadoEm(l), id=idade(l.nascimento), ph=paradoHa(l);
-  return `<tr class="${QUENTES.has(l.id)?"quente":""} ${ph!==null?"parado":""} ${carrinhoAberto(l)?"carrinho":""}">
+  return `<tr data-ver-row="${l.id}" title="Clique para abrir a ficha" class="${QUENTES.has(l.id)?"quente":""} ${ph!==null?"parado":""} ${carrinhoAberto(l)?"carrinho":""}">
     <td><div class="nome-cel">${esc(l.nome)} ${selos(l,true)}</div><div class="cpf mono">${fmtCPF(l.cpf)}</div>${chipsBancos(l,3)}</td>
     <td>${l.origem?`<span class="${ehCarrinho(l)?"selo-carrinho":"selo-origem"}" style="margin-left:0" title="Origem do lead">${esc(String(l.origem).toLowerCase())}</span>`:'<span style="color:var(--text-3)">—</span>'}</td>
     <td class="mono">${soData(l.nascimento)}${id!==null?`<div style="color:var(--text-3);font-size:11.5px">${id} anos</div>`:""}</td>
@@ -1388,7 +1405,7 @@ function linha(l){
 }
 function cartao(l){
   const st=l.status||"NOVO", a=autorizadoEm(l), id=idade(l.nascimento), ph=paradoHa(l);
-  return `<div class="card ${QUENTES.has(l.id)?"quente":""} ${ph!==null?"parado":""} ${carrinhoAberto(l)?"carrinho":""}">
+  return `<div data-ver-row="${l.id}" class="card ${QUENTES.has(l.id)?"quente":""} ${ph!==null?"parado":""} ${carrinhoAberto(l)?"carrinho":""}">
     <div class="card-top">
       <div class="nm">${esc(l.nome)} ${selos(l)}<div class="cpf mono" style="font-weight:400">${fmtCPF(l.cpf)}${id!==null?" · "+id+" anos":""}</div></div>
       <span class="tag t-${st}">${STATUS[st].rot}</span>
@@ -1420,6 +1437,8 @@ document.addEventListener("click",e=>{
   const c=e.target.closest("[data-copiatel]");
   if(c){ copiar(c.getAttribute("data-copiatel"),"Telefone copiado."); return; }
   const v=e.target.closest("[data-ver]"); if(v){ abrirFicha(v.dataset.ver); return; }
+  const rw=e.target.closest("[data-ver-row]");
+  if(rw && !e.target.closest("a,button,select,input,textarea,label,option") && !(window.getSelection&&String(window.getSelection()).length)){ abrirFicha(rw.dataset.verRow); return; }
   const z=e.target.closest("[data-zap]");
   if(z){ const l=S.leads.find(x=>x.id===z.dataset.zap);
     if(l&&(l.status||"NOVO")==="NOVO"&&S.pode.altera) gravarStatus(l,"CONTATO",{},{silencioso:true}); }

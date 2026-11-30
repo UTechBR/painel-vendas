@@ -681,7 +681,7 @@ window.HORAS_VALIDADE = 24;
   </main>
 
   <footer class="rodape">
-    Sistema desenvolvido por <b>Alberson Junior</b> · versão 27/11 18h50
+    Sistema desenvolvido por <b>Alberson Junior</b> · versão 30/11 10h20
   </footer>
 </div>
 
@@ -1700,9 +1700,7 @@ function pintarKpis(){
     +card("SIMULACAO","Simulação enviada acompanhar")
     +card("VENDA",foco?"Minhas vendas":"Venda finalizada")
     +(foco?"":card("REPROVADO","Reprovado"))
-    +`<div class="kpi" style="cursor:default"><div class="lbl">Conversão</div>
-        <div class="val">${conv.toFixed(1).replace(".",",")}%</div><div class="sub">vendas ÷ trabalhados</div></div>
-      <div class="kpi" style="cursor:default"><div class="lbl">Valor vendido</div>
+    +`<div class="kpi" style="cursor:default"><div class="lbl">Valor vendido</div>
         <div class="val" style="font-size:19px">${fmtMoeda(vendido)}</div><div class="sub">${foco?"o que você já fechou":"soma do valor liberado"}</div></div>`;
 }
 /* clicar no card filtra; clicar de novo no mesmo card tira o filtro */

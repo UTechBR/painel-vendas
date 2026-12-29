@@ -190,6 +190,7 @@
   td.mono{white-space:nowrap}
   thead th:first-child,tbody td:first-child{min-width:214px}
   .cpf{color:var(--text-2);font-size:12.5px}
+  .ade-tag{color:var(--venda);font-weight:700;white-space:nowrap}
   .dinheiro{font-weight:600}
   .tag{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
     font-size:11.5px;font-weight:600;white-space:nowrap}
@@ -734,7 +735,7 @@ window.HORAS_VALIDADE = 24;
   </main>
 
   <footer class="rodape">
-    Sistema desenvolvido por <b>Alberson Junior</b> · versão 29/12 12h40
+    Sistema desenvolvido por <b>Alberson Junior</b> · versão 29/12 12h55
   </footer>
 </div>
 
@@ -927,6 +928,7 @@ function minutosSemContato(l){
 /* lead de coleta (antes "digitado em outra loja"): entra em Quentes agora enquanto ninguém fizer contato */
 function ehOutraLoja(l){ return (l.status||"NOVO")==="NOVO"&&/outra loja|coleta/.test(norm(l.origem||"")); }
 function paradoHa(l){ if(ehOutraLoja(l)) return null; const m=minutosSemContato(l); return (m!==null&&m>=MIN_QUENTE)?m:null; }
+function adeTxt(l){ return (l.status||"")==="VENDA"&&l.ade?` <span class="ade-tag" title="Nº da proposta no banco">· ADE ${esc(l.ade)}</span>`:""; }
 /* ADE = número da proposta no banco (obrigatório para fechar venda) */
 function validaAde(v,lead){
   v=(v||"").trim();
@@ -1395,7 +1397,7 @@ function selos(l,semOrigem){
 function linha(l){
   const st=l.status||"NOVO", a=autorizadoEm(l), id=idade(l.nascimento), ph=paradoHa(l);
   return `<tr data-ver-row="${l.id}" title="Clique para abrir a ficha" class="${QUENTES.has(l.id)?"quente":""} ${ph!==null?"parado":""} ${carrinhoAberto(l)?"carrinho":""}">
-    <td><div class="nome-cel">${esc(l.nome)} ${selos(l,true)}</div><div class="cpf mono">${fmtCPF(l.cpf)}</div>${chipsBancos(l,3)}</td>
+    <td><div class="nome-cel">${esc(l.nome)} ${selos(l,true)}</div><div class="cpf mono">${fmtCPF(l.cpf)}${adeTxt(l)}</div>${chipsBancos(l,3)}</td>
     <td>${l.origem?`<span class="${ehCarrinho(l)?"selo-carrinho":"selo-origem"}" style="margin-left:0" title="Origem do lead">${esc(String(l.origem).toLowerCase())}</span>`:'<span style="color:var(--text-3)">—</span>'}</td>
     <td class="mono">${soData(l.nascimento)}${id!==null?`<div style="color:var(--text-3);font-size:11.5px">${id} anos</div>`:""}</td>
     <td class="mono tel-cel">${fmtTel(l.telefone)}${l.whatsapp?' <span style="color:#15803d" title="Possui WhatsApp">●</span>':""}</td>
@@ -1417,7 +1419,7 @@ function cartao(l){
   const st=l.status||"NOVO", a=autorizadoEm(l), id=idade(l.nascimento), ph=paradoHa(l);
   return `<div data-ver-row="${l.id}" class="card ${QUENTES.has(l.id)?"quente":""} ${ph!==null?"parado":""} ${carrinhoAberto(l)?"carrinho":""}">
     <div class="card-top">
-      <div class="nm">${esc(l.nome)} ${selos(l)}<div class="cpf mono" style="font-weight:400">${fmtCPF(l.cpf)}${id!==null?" · "+id+" anos":""}</div></div>
+      <div class="nm">${esc(l.nome)} ${selos(l)}<div class="cpf mono" style="font-weight:400">${fmtCPF(l.cpf)}${id!==null?" · "+id+" anos":""}${adeTxt(l)}</div></div>
       <span class="tag t-${st}">${STATUS[st].rot}</span>
     </div>
     <div class="card-meta">

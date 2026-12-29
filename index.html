@@ -654,6 +654,7 @@ window.HORAS_VALIDADE = 24;
         <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;justify-content:space-between">
           <h2 style="margin:0">Importar planilha de leads</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sm" id="btnLimpaDup" title="Procura o mesmo CPF em lotes diferentes do mês">🧹 Limpar duplicados do mês</button>
+          <button class="btn btn-sm" id="btnImpAde" title="Preenche a ADE das vendas do mês aberto a partir de uma planilha">🔢 Importar ADEs</button>
           <button class="btn btn-sm" id="btnTrocaOrigem" title="Troca o nome de uma origem em todos os leads já importados do mês aberto">✏️ Trocar origem</button>
           <button class="btn btn-sm" id="btnNovoLead2">➕ Adicionar um lead manualmente</button></div></div>
         <p class="d">Aceita <b>.csv</b>, <b>.xlsx</b> e <b>.xls</b>. Os leads ficam visíveis para toda a equipe na hora.</p>
@@ -733,7 +734,7 @@ window.HORAS_VALIDADE = 24;
   </main>
 
   <footer class="rodape">
-    Sistema desenvolvido por <b>Alberson Junior</b> · versão 29/12 11h40
+    Sistema desenvolvido por <b>Alberson Junior</b> · versão 29/12 12h40
   </footer>
 </div>
 
@@ -2287,6 +2288,69 @@ function trocarOrigem(){
   };
 }
 
+/* ===================== IMPORTAR ADEs (planilha → vendas já fechadas) ===================== */
+function importarAdes(){
+  if(!S.pode.importa) return;
+  const fechar=modal({titulo:"Importar ADEs · "+rotMes(S.mes), largura:"640px",
+    corpo:`<p style="margin:0 0 12px;color:var(--text-2)">Escolha a planilha com o <b>CPF</b> e a <b>ADE</b> (nº da proposta). A ADE entra só nas vendas do mês aberto que já estão como <b>Venda finalizada</b> e ainda não têm ADE. Se a planilha tiver a coluna <b>Origem</b>, só entram as linhas da origem <b>MDV</b>.</p>
+      <div class="campo"><input id="iaArq" type="file" accept=".xlsx,.xls,.csv"></div>
+      <div id="iaRes" style="font-size:13px"></div>
+      <div id="iaErro" class="aviso aviso-erro hide"></div>`,
+    pe:`<button class="btn" id="iaNao">Fechar</button><button class="btn btn-primary" id="iaSim" disabled>Gravar ADEs</button>`});
+  el("iaNao").onclick=fechar;
+  let pronto=[];
+  const lista=(tit,arr)=>arr.length?`<details style="margin-top:8px"><summary><b>${tit}</b> (${arr.length})</summary><div style="max-height:150px;overflow:auto;margin-top:6px;color:var(--text-2)">${arr.map(esc).join("<br>")}</div></details>`:"";
+  el("iaArq").onchange=async ev=>{
+    const f=ev.target.files[0]; if(!f) return;
+    show("iaErro",false); el("iaSim").disabled=true; pronto=[];
+    try{
+      const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
+      const m=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:""});
+      const cab=(m[0]||[]).map(h=>norm(String(h)));
+      const iCpf=cab.findIndex(h=>h.includes("cpf")), iAde=cab.findIndex(h=>/\bade\b/.test(h)||h.includes("proposta")), iOri=cab.findIndex(h=>h==="origem");
+      if(iCpf<0||iAde<0) throw new Error("Não achei as colunas de CPF e de ADE (nº da proposta) na primeira linha.");
+      const porCpf=new Map(); S.leads.forEach(l=>porCpf.set(l._cpf,l));
+      const ok=[], jaTem=[], difere=[], naoVenda=[], semLead=[], ruim=[]; let lidas=0;
+      for(const r of m.slice(1)){
+        if(iOri>=0&&norm(String(r[iOri]))!=="mdv") continue;
+        const cpf=soDig(String(r[iCpf])).padStart(11,"0"); if(!soDig(String(r[iCpf]))) continue;
+        lidas++;
+        const ade=String(r[iAde]).trim();
+        const nome=fmtCPF(cpf);
+        if(ade.length<3||ade.length>40||!/^[A-Za-z0-9._\/-]+$/.test(ade)){ ruim.push(nome+" · ADE: "+String(r[iAde]).trim()); continue; }
+        const l=porCpf.get(cpf);
+        if(!l){ semLead.push(nome+" · ADE "+ade); continue; }
+        if((l.status||"")!=="VENDA"){ naoVenda.push((l.nome||nome)+" · está como "+(STATUS[l.status||"NOVO"].rot)); continue; }
+        if(l.ade){ (String(l.ade).trim().toUpperCase()===ade.toUpperCase()?jaTem:difere).push((l.nome||nome)+" · no painel: "+l.ade+" / planilha: "+ade); continue; }
+        ok.push({l,ade});
+      }
+      pronto=ok;
+      el("iaRes").innerHTML=`<div style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2)">
+        Linhas lidas: <b>${lidas}</b><br>Prontas para gravar: <b style="color:var(--venda)">${ok.length}</b></div>`+
+        lista("Prontas",ok.map(x=>(x.l.nome||"")+" · "+x.ade))+
+        lista("Não estão como venda no painel (não mexi)",naoVenda)+
+        lista("CPF não encontrado neste mês",semLead)+
+        lista("ADE ausente ou inválida (ignoradas)",ruim)+
+        lista("Já tinham a mesma ADE",jaTem)+
+        lista("Já têm outra ADE (não mexi)",difere);
+      el("iaSim").disabled=!ok.length;
+    }catch(err){ el("iaErro").textContent=err.message||String(err); show("iaErro",true); }
+  };
+  el("iaSim").onclick=async()=>{
+    el("iaSim").disabled=true; el("iaSim").textContent="Gravando…";
+    try{
+      const quando=new Date().toISOString();
+      for(let i=0;i<pronto.length;i+=200){
+        const b=writeBatch(db);
+        pronto.slice(i,i+200).forEach(({l,ade})=>b.update(doc(db,"lotes",l._lote,"leads",l._cpf),{ade,
+          historico:arrayUnion({quando,edicao:true,resumo:"ADE "+ade+" importada da planilha",quem:S.perfil.nome||S.user.email,uid:S.user.uid})}));
+        await b.commit();
+      }
+      fechar(); toast(fmtNum(pronto.length)+" ADE(s) gravada(s).");
+    }catch(err){ el("iaSim").disabled=false; el("iaSim").textContent="Tentar de novo"; el("iaErro").textContent="Não consegui gravar: "+msgErro(err); show("iaErro",true); }
+  };
+}
+
 /* ===================== LEAD MANUAL ===================== */
 function cpfValido(c){
   const d=soDig(c); if(d.length!==11||/^(\d)\1{10}$/.test(d)) return false;
@@ -2363,6 +2427,7 @@ el("btnNovoLead").onclick=novoLeadManual;
 el("btnNovoLead2").onclick=novoLeadManual;
 el("btnLimpaDup").onclick=limparDuplicados;
 el("btnTrocaOrigem").onclick=trocarOrigem;
+el("btnImpAde").onclick=importarAdes;
 
 /* ===================== BANCOS PROVÁVEIS ===================== */
 /* "Petra (UY3)" e "PETRA" viram a mesma chave */

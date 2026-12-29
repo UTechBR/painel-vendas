@@ -595,7 +595,7 @@ window.HORAS_VALIDADE = 24;
         <p class="d">Tudo o que você finalizou, da mais recente para a mais antiga.</p>
         <div class="tbl-wrap">
           <table>
-            <thead><tr><th>Cliente</th><th>Banco</th><th>Prazo</th><th>Parcela</th><th>Valor liberado</th><th>Data da venda</th></tr></thead>
+            <thead><tr><th>Cliente</th><th>Banco</th><th>Prazo</th><th>Parcela</th><th>Valor liberado</th><th>Data da venda</th><th>ADE</th></tr></thead>
             <tbody id="tbodyMinhasVendas"></tbody>
           </table>
         </div>
@@ -733,7 +733,7 @@ window.HORAS_VALIDADE = 24;
   </main>
 
   <footer class="rodape">
-    Sistema desenvolvido por <b>Alberson Junior</b> · versão 30/11 17h30
+    Sistema desenvolvido por <b>Alberson Junior</b> · versão 29/12 11h40
   </footer>
 </div>
 
@@ -794,7 +794,7 @@ const STATUS={
   CONTATO:   {rot:"1º contato realizado", cor:"var(--contato)"},
   SIMULACAO: {rot:"Simulação enviada",    cor:"var(--nego)", exigeBanco:true},
   REPROVADO: {rot:"Reprovado",            cor:"var(--cancel)", exigeMotivo:true},
-  VENDA:     {rot:"Venda finalizada",     cor:"var(--venda)", exigeBanco:true, exigeData:true}
+  VENDA:     {rot:"Venda finalizada",     cor:"var(--venda)", exigeBanco:true, exigeData:true, exigeAde:true}
 };
 const ORDEM_ST=["NOVO","CONTATO","SIMULACAO","REPROVADO","VENDA"];
 const PERFIS={
@@ -926,6 +926,15 @@ function minutosSemContato(l){
 /* lead de coleta (antes "digitado em outra loja"): entra em Quentes agora enquanto ninguém fizer contato */
 function ehOutraLoja(l){ return (l.status||"NOVO")==="NOVO"&&/outra loja|coleta/.test(norm(l.origem||"")); }
 function paradoHa(l){ if(ehOutraLoja(l)) return null; const m=minutosSemContato(l); return (m!==null&&m>=MIN_QUENTE)?m:null; }
+/* ADE = número da proposta no banco (obrigatório para fechar venda) */
+function validaAde(v,lead){
+  v=(v||"").trim();
+  if(v.length<3) return "Informe a ADE (número da proposta no banco).";
+  if(v.length>40||!/^[A-Za-z0-9._\/-]+$/.test(v)) return "ADE inválida: use só letras, números, ponto, traço ou barra.";
+  const dup=S.leads.find(x=>x.id!==(lead&&lead.id)&&(x.status||"")==="VENDA"&&String(x.ade||"").trim().toUpperCase()===v.toUpperCase());
+  if(dup) return "Essa ADE já está registrada na venda de "+(dup.nome||"outro cliente")+".";
+  return "";
+}
 function fmtDataVenda(l){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(l.dataVenda||""); return m?`${m[3]}/${m[2]}/${m[1]}`:""; }
 function fmtDur(m){ return m<60?m+"min":(m<1440?Math.floor(m/60)+"h":Math.floor(m/1440)+"d"); }
 
@@ -1450,7 +1459,7 @@ function pedirStatus(id,novo){
   const antes=l.status||"NOVO";
   if(antes===novo) return;
   const cfg=STATUS[novo];
-  if(!cfg.exigeBanco&&!cfg.exigeMotivo&&!cfg.exigeData){ gravarStatus(l,novo,{}); return; }
+  if(!cfg.exigeBanco&&!cfg.exigeMotivo&&!cfg.exigeData&&!cfg.exigeAde){ gravarStatus(l,novo,{}); return; }
 
   const corpo=
     `<p style="margin:0 0 16px;color:var(--text-2)">Cliente <b>${esc(l.nome)}</b> → <span class="tag t-${novo}">${cfg.rot}</span></p>`+
@@ -1461,6 +1470,9 @@ function pedirStatus(id,novo){
     (cfg.exigeData?`<div class="campo"><label>Data da venda <span class="obrig">*</span></label>
        <input id="mdData" type="date" max="${hoje()}" value="${esc(l.dataVenda||"")}">
        <div class="dica">Informe o dia em que a venda foi realmente fechada.</div></div>`:"")+
+    (cfg.exigeAde?`<div class="campo"><label>ADE (nº da proposta no banco) <span class="obrig">*</span></label>
+       <input id="mdAde" type="text" maxlength="40" autocomplete="off" value="${esc(l.ade||"")}" placeholder="número da proposta / ADE">
+       <div class="dica">Campo obrigatório. É o número que o banco gerou ao digitar a proposta.</div></div>`:"")+
     (cfg.exigeMotivo?`<div class="campo"><label>Motivo da reprovação <span class="obrig">*</span></label>
        <textarea id="mdObs" rows="3" placeholder="ex: margem insuficiente">${esc(l.obs||"")}</textarea>
        <div class="dica">Campo obrigatório. Vai para a observação do lead.</div></div>`:"")+
@@ -1484,6 +1496,11 @@ function pedirStatus(id,novo){
       if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ el("mdErro").textContent="Informe a data da venda para continuar."; show("mdErro",true); return; }
       if(d>hoje()){ el("mdErro").textContent="A data da venda não pode ser no futuro."; show("mdErro",true); return; }
       extra.dataVenda=d;
+    }
+    if(cfg.exigeAde){
+      const a=(el("mdAde").value||"").trim(), er=validaAde(a,l);
+      if(er){ el("mdErro").textContent=er; show("mdErro",true); return; }
+      extra.ade=a;
     }
     if(cfg.exigeMotivo){
       const o=(el("mdObs").value||"").trim();
@@ -1514,7 +1531,7 @@ async function gravarStatus(l,novo,extra={},opt={}){
       respUid:S.user.uid, respNome:S.perfil.nome||S.user.email,
       atualizadoEm:serverTimestamp(),
       historico:arrayUnion({quando:new Date().toISOString(),de:antes,para:novo,
-        quem:S.perfil.nome||S.user.email,uid:S.user.uid,...(extra.banco?{banco:extra.banco}:{})})
+        quem:S.perfil.nome||S.user.email,uid:S.user.uid,...(extra.banco?{banco:extra.banco}:{}),...(extra.ade?{ade:extra.ade}:{})})
     });
     if(novo==="VENDA"&&antes!=="VENDA"){ celebrarVenda(opt.valor!=null?opt.valor:l.valorLiberado); toast("Venda registrada!"); }
     else if(!opt.silencioso) toast("Situação atualizada: "+STATUS[novo].rot);
@@ -1639,11 +1656,15 @@ function abrirFicha(id){
           <textarea id="fiObs" rows="4" placeholder="ex: pediu para ligar depois das 18h">${esc(l.obs||"")}</textarea></div>
         <div class="campo ${st==="VENDA"?"":"hide"}" id="fiVendaBox"><label>Data da venda <span class="obrig">*</span></label>
           <input id="fiDataVenda" type="date" max="${hoje()}" value="${esc(l.dataVenda||"")}" style="max-width:190px">
-          <div class="dica">O dia em que a venda foi fechada (não é a data do registro no sistema).</div></div>
+          <div class="dica">O dia em que a venda foi fechada (não é a data do registro no sistema).</div>
+          <label style="margin-top:12px;display:block">ADE (nº da proposta no banco) <span class="obrig">*</span></label>
+          <input id="fiAde" type="text" maxlength="40" autocomplete="off" value="${esc(l.ade||"")}" placeholder="número da proposta / ADE" style="max-width:260px">
+          <div class="dica">Obrigatória para fechar a venda.</div></div>
         <div id="fiErro" class="aviso aviso-erro hide"></div>`
         :`<div class="campo"><label>Situação</label><div><span class="tag t-${st}">${STATUS[st].rot}</span></div></div>
           ${l.obs?`<div class="campo"><label>Observação</label><div style="white-space:pre-wrap;font-size:13px">${esc(l.obs)}</div></div>`:""}
-          ${st==="VENDA"&&l.dataVenda?`<div class="campo"><label>Data da venda</label><div class="mono">${fmtDataVenda(l)}</div></div>`:""}`}
+          ${st==="VENDA"&&l.dataVenda?`<div class="campo"><label>Data da venda</label><div class="mono">${fmtDataVenda(l)}</div></div>`:""}
+          ${st==="VENDA"&&l.ade?`<div class="campo"><label>ADE</label><div class="mono">${esc(l.ade)}</div></div>`:""}`}
         ${S.pode.transfere&&S.pode.altera?`
         <div class="campo" style="border-top:1px dashed var(--border);padding-top:14px">
           <label>Responsável: ${esc(l.respNome||"ninguém ainda")}. Transferir para</label>
@@ -1661,7 +1682,7 @@ function abrirFicha(id){
                 ?`<b>${esc(h.quem||"—")}</b> ajustou ${esc(h.resumo||"valores da simulação")}`
                 :h.transf
                 ?`<b>${esc(h.quem||"—")}</b> transferiu de <b>${esc(h.deNome||"ninguém")}</b> para <b>${esc(h.paraNome||"—")}</b>`
-                :`<b>${esc(h.quem||"—")}</b> mudou para <b>${STATUS[h.para]?STATUS[h.para].rot:esc(h.para)}</b>${h.banco?` · ${esc(h.banco)}`:""}`}</span>
+                :`<b>${esc(h.quem||"—")}</b> mudou para <b>${STATUS[h.para]?STATUS[h.para].rot:esc(h.para)}</b>${h.banco?` · ${esc(h.banco)}`:""}${h.ade?` · ADE ${esc(h.ade)}`:""}`}</span>
               <span class="w">${dataHora(h.quando)}</span></div>`).join("")
             :'<div style="color:var(--text-3);font-size:12.5px">Sem movimentações ainda.</div>'}
         </div>
@@ -1708,6 +1729,10 @@ function abrirFicha(id){
         if(alvo!==st&&!/^\d{4}-\d{2}-\d{2}$/.test(dv)) return falhar("Informe a data da venda.");
         if(dv&&dv>hoje()) return falhar("A data da venda não pode ser no futuro.");
       }
+      const ade=(el("fiAde").value||"").trim();
+      if(alvo==="VENDA"&&(alvo!==st||ade!==(l.ade||""))){
+        if(alvo!==st||ade){ const er=validaAde(ade,l); if(er) return falhar(er); }
+      }
       /* prazo, parcela e valor liberado podem mudar conforme a simulação */
       const novoPrazo=parseInt(soDig(el("fiPrazo").value))||null;
       const novaParc=numBR(el("fiParcela").value), novoLib=numBR(el("fiLiberado").value);
@@ -1725,13 +1750,14 @@ function abrirFicha(id){
         const extra={};
         if(banco!==(l.banco||"")||STATUS[alvo].exigeBanco) extra.banco=banco;
         if(obs!==(l.obs||"")) extra.obs=obs;
-        if(alvo==="VENDA") extra.dataVenda=dv;
+        if(alvo==="VENDA"){ extra.dataVenda=dv; extra.ade=ade; }
         await gravarStatus(l,alvo,extra,{valor:novoLib});
       }else{
         const dados={};
         if(banco!==(l.banco||"")) dados.banco=banco;
         if(obs!==(l.obs||"")) dados.obs=obs;
         if(st==="VENDA"&&dv&&dv!==(l.dataVenda||"")) dados.dataVenda=dv;
+        if(st==="VENDA"&&ade&&ade!==(l.ade||"")) dados.ade=ade;
         if(Object.keys(dados).length) await salvarCampos(l,dados);
       }
       fechar();
@@ -1819,8 +1845,8 @@ function pintarResumo(){
     const mv=meus.filter(l=>(l.status||"")==="VENDA").sort((a,b)=>(b.atualizadoEm?.seconds||0)-(a.atualizadoEm?.seconds||0));
     el("tbodyMinhasVendas").innerHTML=mv.length?mv.map(l=>`<tr><td class="nome-cel">${esc(l.nome||"")}</td><td>${esc(l.banco||"—")}</td>
       <td class="mono">${esc(l.prazo||"")}</td><td class="mono">${fmtMoeda(Number(l.parcela)||0)}</td>
-      <td class="mono dinheiro">${fmtMoeda(Number(l.valorLiberado)||0)}</td><td>${fmtDataVenda(l)||dataHora(l.atualizadoEm)}</td></tr>`).join("")
-      :`<tr><td colspan="6" style="color:var(--text-3);padding:18px;text-align:center">Nenhuma venda ainda. Bora fechar a primeira!</td></tr>`;
+      <td class="mono dinheiro">${fmtMoeda(Number(l.valorLiberado)||0)}</td><td>${fmtDataVenda(l)||dataHora(l.atualizadoEm)}</td><td class="mono">${esc(l.ade||"—")}</td></tr>`).join("")
+      :`<tr><td colspan="7" style="color:var(--text-3);padding:18px;text-align:center">Nenhuma venda ainda. Bora fechar a primeira!</td></tr>`;
   }
   const bk={};
   meus.forEach(l=>{ if((l.status||"")!=="VENDA") return;
@@ -1947,7 +1973,7 @@ el("btnExportarVendas").onclick=()=>{
     "LOTE":l._lote||"", "NOME":blind(l.nome||""), "CPF":soDig(l.cpf),
     "DATA NASCIMENTO":soData(l.nascimento), "IDADE":idade(l.nascimento)??"",
     "TELEFONE":soDig(l.telefone), "MATRÍCULA":blind(l.matricula||""),
-    "BANCO":blind(l.banco||""), "PRAZO":l.prazo||"", "PARCELA":Number(l.parcela)||0,
+    "BANCO":blind(l.banco||""), "ADE":blind(l.ade||""), "PRAZO":l.prazo||"", "PARCELA":Number(l.parcela)||0,
     "VALOR LIBERADO":Number(l.valorLiberado)||0,
     "VENDEDOR":blind(l.respNome||""), "DATA DA VENDA":fmtDataVenda(l)||"", "REGISTRADA NO SISTEMA EM":dataHora(l.atualizadoEm),
     "DATA E HORA DA OFERTA":soHora(autorizadoEm(l)), "OBSERVAÇÃO":blind(l.obs||"")

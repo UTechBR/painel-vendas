@@ -1,0 +1,132 @@
+rules_version = '2';
+
+// ============================================================
+//  REGRAS DE SEGURANÇA DO PAINEL DE VENDAS · MDV
+//  Firebase Console > Firestore Database > aba "Regras" > Publicar
+//
+//  Admin principal: alberson.nunes@unicapromotora.com.br
+// ============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function adminMaster() {
+      return request.auth != null
+        && request.auth.token.email.lower() in ['alberson.nunes@unicapromotora.com.br'];
+    }
+
+    function meuPerfil() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    // logado, cadastrado em /usuarios e não desativado
+    function ativo() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+        && meuPerfil().ativo == true;
+    }
+
+    function papel() { return meuPerfil().perfil; }
+
+    // valor numérico (ou vazio) nos campos que o vendedor pode ajustar
+    function numOk(v) { return v == null || v is number; }
+
+    function admin()      { return adminMaster() || (ativo() && papel() == 'admin'); }
+    // quem pode importar/excluir leads
+    function importador() { return admin() || (ativo() && papel() == 'importador'); }
+    // quem pode mudar a situação dos leads (gestor só acompanha)
+    function alteraLead() { return admin() || (ativo() && (papel() == 'vendedor' || papel() == 'vendgestor')); }
+
+    // ---------------- Mapa usuário -> e-mail (para login pelo primeiro nome) --
+    // "get" aberto: só devolve se quem pediu já souber o nome exato.
+    // "list" bloqueado: ninguém consegue baixar a lista inteira.
+    match /logins/{nome} {
+      allow get:   if true;
+      allow list:  if admin();
+      allow write: if admin();
+    }
+
+    // ---------------- Pedidos de nova senha ----------------
+    // criado pela tela de login (pessoa ainda não autenticada), com campos fixos
+    match /resets/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['usuario','email','quando','atendido'])
+                    && request.resource.data.atendido == false
+                    && request.resource.data.usuario is string
+                    && request.resource.data.usuario.size() < 80;
+      allow read, update, delete: if admin();
+    }
+
+    // ---------------- Pedidos de mais leads ----------------
+    // o vendedor cria o pedido; importador e admin atendem
+    match /pedidos/{id} {
+      allow create: if ativo()
+                    && request.resource.data.keys().hasOnly(['uid','nome','quantidade','obs','quando','atendido'])
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.atendido == false
+                    && request.resource.data.quantidade is int
+                    && request.resource.data.quantidade > 0
+                    && request.resource.data.quantidade <= 2000;
+      allow read: if ativo();
+      allow update, delete: if importador();
+    }
+
+    // ---------------- Roteiros operacionais dos bancos ----------------
+    // todo mundo logado consulta; só o administrador cria, edita e exclui
+    match /roteiros/{id} {
+      allow read:  if ativo() || adminMaster();
+      allow write: if admin();
+    }
+
+    // ---------------- Simulações em andamento (reprovação automática em 5 dias) ----------------
+    // lista pequena que o painel usa para achar quem está sem retorno; só quem altera leads mexe
+    match /usuarios/{uid} {
+      allow read:   if request.auth != null && (request.auth.uid == uid || admin() || (ativo() && papel() == 'vendgestor'));
+      allow create: if admin() || (adminMaster() && request.auth.uid == uid);
+      allow update, delete: if admin();
+    }
+
+    // ---------------- Lotes (as planilhas do dia) ----------------
+    match /lotes/{loteId} {
+      allow read:  if ativo() || adminMaster();
+      allow write: if importador();
+
+      // ---------------- Leads ----------------
+      match /leads/{leadId} {
+        allow read: if ativo() || adminMaster();
+
+        // importação e exclusão: admin e importador
+        allow create, delete: if importador();
+
+        // vendedor altera APENAS situação, banco, observação e responsável.
+        // importador/admin podem alterar tudo (reimportação da planilha).
+        allow update: if importador() || (
+             alteraLead()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status','obs','banco','respUid','respNome','atualizadoEm','historico','prazo','parcela','valorLiberado','dataVenda','ade'])
+          && numOk(request.resource.data.get('prazo', null))
+          && numOk(request.resource.data.get('parcela', null))
+          && numOk(request.resource.data.get('valorLiberado', null))
+          && request.resource.data.status in ['NOVO','CONTATO','SIMULACAO','REPROVADO','VENDA']
+          // simulação enviada e venda finalizada exigem banco preenchido
+          && (!('dataVenda' in request.resource.data) || request.resource.data.dataVenda is string)
+          // ADE (número da proposta no banco): texto de 3 a 40 caracteres, obrigatória ao fechar a venda
+          && (!('ade' in request.resource.data) || (request.resource.data.ade is string && request.resource.data.ade.size() <= 40))
+          && (request.resource.data.status != 'VENDA' || resource.data.status == 'VENDA'
+               || (request.resource.data.get('ade', '') is string && request.resource.data.get('ade', '').size() >= 3))
+          && (request.resource.data.status != 'VENDA' || resource.data.status == 'VENDA'
+               || (request.resource.data.get('dataVenda', '') is string && request.resource.data.get('dataVenda', '').size() == 10))
+          && (!(request.resource.data.status in ['SIMULACAO','VENDA'])
+               || (request.resource.data.banco is string && request.resource.data.banco.size() > 0))
+          // reprovado exige motivo na observação
+          && (request.resource.data.status != 'REPROVADO'
+               || (request.resource.data.obs is string && request.resource.data.obs.size() >= 3))
+        );
+      }
+    }
+
+    // nada mais é acessível
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
